@@ -56,6 +56,64 @@ export function fundoDaSemana(lista: string[] = FUNDOS): string {
   return lista[semana % lista.length]
 }
 
+/* TEMPORADA DE FIM DE ANO (pedido de 08/12/2026)
+
+   Por cima da foto da semana, em todos os sistemas de uma vez:
+     08/12 a 25/12 -> uma foto de Natal por dia (18 fotos, 18 dias)
+     26/12 a 31/12 -> uma foto de Ano Novo por dia (6 fotos)
+     01/01         -> nascer do sol com o ano novo escrito em cima ("2027")
+     02/01 em diante -> volta sozinho para a foto da semana.
+   Conta pela data de Brasilia, nao do servidor nem da Vercel: a virada tem
+   que acontecer a meia-noite daqui. Vale para os proximos anos tambem -- o
+   ano escrito no dia 1o vem do calendario, nao de um numero fixo.
+
+   As 25 foram abertas uma a uma em 08/12/2026 antes de entrar aqui. */
+const UNS = (id: string) => `https://images.unsplash.com/photo-${id}?w=1920&q=85`
+const NATAL = [
+  '1477601263568-180e2c6d046e', // 08 rua com neve e luzes
+  '1517299321609-52687d1bc55a', // 09 cabana na neve
+  '1512389142860-9c449e58a543', // 10 guirlanda sobre a neve
+  '1513297887119-d46091b24bfa', // 11 pinheiro com pisca-pisca
+  '1511268011861-691ed210aae8', // 12 vermelho com azevinho
+  '1513885535751-8b9238bd345a', // 13 presentes
+  '1576919228236-a097c32a5cd4', // 14 enfeites sobre rosa
+  '1543589077-47d81606c1bf',    // 15 botinha na arvore
+  '1543934638-bd2e138430c4',    // 16 arvore com bolas vermelhas
+  '1575384043001-f37f48835528', // 17 presente nas maos
+  '1607344645866-009c320b63e0', // 18 lacos dourados
+  '1608096299210-db7e38487075', // 19 cachorrinho de Papai Noel
+  '1606830733744-0ad778449672', // 20 arvore branca
+  '1512474932049-78ac69ede12c', // 21 bola de Natal com luzes
+  '1482517967863-00e15c9b44be', // 22 arvore e meias
+  '1607262807149-dfd4c39320a6', // 23 casa enfeitada
+  '1543258103-a62bdc069871',    // 24 arvore com luzes ao fundo
+  '1545622783-b3e021430fee',    // 25 familia montando a arvore
+].map(UNS)
+const ANO_NOVO = [
+  '1482329833197-916d32bdae74', // 26 cartao "New Year" entre pinheiros
+  '1467810563316-b5476525c0f9', // 27 estrelinhas acesas
+  '1513151233558-d860c5398176', // 28 confete
+  '1531686264889-56fdcabd163f', // 29 fogos em brilho
+  '1546271876-af6caec5fae5',    // 30 fogos sobre a cidade
+  '1498931299472-f7a63a5a1cfa', // 31 fogos sobre a agua
+].map(UNS)
+const ANO_NOVO_DIA_1 = UNS('1501436513145-30f24e19fcc8') // nascer do sol no mar
+
+export type FundoTemporada = { url: string; ano?: number }
+
+export function fundoDaTemporada(agora: Date = new Date()): FundoTemporada | null {
+  const p = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(agora)
+  const ano = Number(p.find(x => x.type === 'year')?.value)
+  const mes = Number(p.find(x => x.type === 'month')?.value)
+  const dia = Number(p.find(x => x.type === 'day')?.value)
+  if (mes === 12 && dia >= 8 && dia <= 25) return { url: NATAL[dia - 8] }
+  if (mes === 12 && dia >= 26) return { url: ANO_NOVO[dia - 26] }
+  if (mes === 1 && dia === 1) return { url: ANO_NOVO_DIA_1, ano }
+  return null
+}
+
 /* A conta acima está certa — o que estava errado era ONDE ela rodava.
 
    A tela de login é pré-renderizada no build. `Date.now()` rodava no
@@ -76,9 +134,9 @@ export function fundoDaSemana(lista: string[] = FUNDOS): string {
    relógio de quem está olhando. Enquanto não monta fica só o azul escuro da
    marca — meio segundo de cor sólida é melhor que a foto errada por semanas.
 */
-function useFundoDaSemana(lista?: string[]): string | null {
-  const [fundo, setFundo] = useState<string | null>(null)
-  useEffect(() => { setFundo(fundoDaSemana(lista)) }, [lista])
+function useFundoDaSemana(lista?: string[]): FundoTemporada | null {
+  const [fundo, setFundo] = useState<FundoTemporada | null>(null)
+  useEffect(() => { setFundo(fundoDaTemporada() ?? { url: fundoDaSemana(lista) }) }, [lista])
   return fundo
 }
 
@@ -147,7 +205,7 @@ export function MolduraValora({
         position: 'relative', display: 'flex', alignItems: 'center',
         minHeight: '100vh', overflow: 'hidden',
         backgroundColor: AZUL_ESCURO,
-        backgroundImage: fundo ? `url(${fundo})` : undefined,
+        backgroundImage: fundo ? `url(${fundo.url})` : undefined,
         transition: 'background-image 300ms ease-in',
         backgroundSize: 'cover', backgroundPosition: 'center',
       }}
@@ -176,6 +234,20 @@ export function MolduraValora({
       `}</style>
 
       <div style={{ position: 'absolute', inset: 0, background: 'rgba(5,10,25,0.42)' }} />
+
+      {fundo?.ano && (
+        <div aria-hidden="true" style={{
+          position: 'absolute', left: '12%', bottom: '7%', zIndex: 5, pointerEvents: 'none',
+          color: '#fff', textShadow: '0 6px 40px rgba(0,0,0,0.45)', lineHeight: 0.9,
+        }}>
+          <div style={{ fontSize: 'clamp(16px, 2vw, 24px)', letterSpacing: '0.35em', textTransform: 'uppercase', opacity: 0.9, marginBottom: 8 }}>
+            Feliz Ano Novo
+          </div>
+          <div style={{ fontSize: 'clamp(84px, 15vw, 220px)', fontWeight: 800, letterSpacing: '-0.04em' }}>
+            {fundo.ano}
+          </div>
+        </div>
+      )}
 
       {vitrine && <VitrineValora />}
 
